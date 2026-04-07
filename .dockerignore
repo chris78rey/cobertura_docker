@@ -1,0 +1,9 @@
+.git
+.gitignore
+node_modules
+output
+uploads
+docker-data
+network_log.json
+*.log
+.env

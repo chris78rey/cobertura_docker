@@ -1,0 +1,32 @@
+version: "3.9"
+
+services:
+  cobertura:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cobertura_msp
+    restart: unless-stopped
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    env_file:
+      - .env
+    environment:
+      PORT: 3000
+      TZ: ${TZ:-America/Guayaquil}
+      COBERTURA_OUTPUT_DIR: /app/output
+      COBERTURA_UPLOAD_DIR: /app/uploads
+      HOST_OUTPUT_DIR: ${HOST_OUTPUT_DIR:-./docker-data/output}
+      ORACLE_CLIENT_LIB_DIR: /opt/oracle/instantclient
+      LD_LIBRARY_PATH: /opt/oracle/instantclient
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - ./docker-data/output:/app/output
+      - ./docker-data/uploads:/app/uploads
+      - ./docker/oracle/instantclient:/opt/oracle/instantclient:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s

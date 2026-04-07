@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cobertura MSP - Docker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f5f5f5;
+      color: #222;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 { margin-top: 0; }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.08);
+    }
+    .row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .row > .field {
+      flex: 1 1 220px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #555;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #d8d8d8;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .primary {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+    }
+    .primary:disabled {
+      background: #9bb8ff;
+      cursor: not-allowed;
+    }
+    .danger {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+    }
+    .muted-box {
+      background: #f8fafc;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      word-break: break-word;
+    }
+    .stats {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .stat {
+      flex: 1 1 150px;
+      background: #f3f4f6;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .stat .value {
+      font-size: 24px;
+      font-weight: 700;
+      color: #2563eb;
+    }
+    .stat .label {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+    .progress {
+      height: 18px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .bar {
+      height: 100%;
+      width: 0%;
+      background: #2563eb;
+      transition: width .25s ease;
+    }
+    .log {
+      height: 280px;
+      overflow-y: auto;
+      background: #111827;
+      color: #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    .log .error { color: #fca5a5; }
+    .log .success { color: #86efac; }
+    ul.files {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    ul.files li {
+      padding: 10px 0;
+      border-bottom: 1px solid #ececec;
+    }
+    ul.files li:last-child {
+      border-bottom: none;
+    }
+    a.file-link {
+      color: #2563eb;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .buttons {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .buttons > button {
+      flex: 1 1 180px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📄 Cobertura MSP - Batch Docker</h1>
+
+    <div class="card">
+      <h2>Configuración</h2>
+
+      <div class="row">
+        <div class="field">
+          <label for="start_date">Desde</label>
+          <input type="date" id="start_date" />
+        </div>
+        <div class="field">
+          <label for="end_date">Hasta</label>
+          <input type="date" id="end_date" />
+        </div>
+        <div class="field">
+          <label for="modo">Modo</label>
+          <select id="modo">
+            <option value="DIG_COBERTURA">Solo pendientes (DIG_COBERTURA=N)</option>
+            <option value="TODOS">Todos (máx 100)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="limit">Límite</label>
+          <input type="number" id="limit" min="1" max="1000" value="100" />
+        </div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <label>Salida de PDF/JSON/SVG</label>
+        <div class="muted-box">
+          <div><strong>Dentro del contenedor:</strong> <span id="container_output_dir">/app/output</span></div>
+          <div><strong>En el host:</strong> <span id="host_output_dir">./docker-data/output</span></div>
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button class="primary" id="btn_query">Consultar registros</button>
+        <button class="primary" id="btn_start" disabled>▶ Iniciar batch</button>
+        <button class="danger" id="btn_stop" disabled>■ Detener batch</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Estado</h2>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="value" id="total_records">0</div>
+          <div class="label">Registros encontrados</div>
+        </div>
+        <div class="stat">
+          <div class="value" id="processed">0</div>
+          <div class="label">Eventos OK detectados</div>
+        </div>
+        <div class="stat">
+          <div class="value" id="status">-</div>
+          <div class="label">Estado actual</div>
+        </div>
+      </div>
+
+      <div class="progress">
+        <div class="bar" id="progress_bar"></div>
+      </div>
+
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="card">
+      <h2>Archivos generados</h2>
+      <ul class="files" id="files"></ul>
+    </div>
+  </div>
+
+  <script>
+    const startDate = document.getElementById("start_date");
+    const endDate = document.getElementById("end_date");
+    const modo = document.getElementById("modo");
+    const limit = document.getElementById("limit");
+
+    const btnQuery = document.getElementById("btn_query");
+    const btnStart = document.getElementById("btn_start");
+    const btnStop = document.getElementById("btn_stop");
+
+    const totalRecords = document.getElementById("total_records");
+    const processed = document.getElementById("processed");
+    const statusEl = document.getElementById("status");
+    const progressBar = document.getElementById("progress_bar");
+    const log = document.getElementById("log");
+    const filesEl = document.getElementById("files");
+
+    const containerOutputDir = document.getElementById("container_output_dir");
+    const hostOutputDir = document.getElementById("host_output_dir");
+
+    let total = 0;
+    let processedCount = 0;
+    let eventSource = null;
+    let running = false;
+
+    const today = new Date();
+    const oneMonthAgo = new Date(
+      today.getFullYear(),
+      today.getMonth() - 1,
+      today.getDate()
+    );
+    startDate.value = oneMonthAgo.toISOString().slice(0, 10);
+    endDate.value = today.toISOString().slice(0, 10);
+
+    function logMessage(message, type = "") {
+      const line = document.createElement("div");
+      line.textContent = `${new Date().toLocaleTimeString()} ${message}`;
+      if (type) line.className = type;
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function setRunning(value) {
+      running = value;
+      btnStart.disabled = value || total === 0;
+      btnStop.disabled = !value;
+      btnQuery.disabled = value;
+      statusEl.textContent = value ? "Corriendo" : "Listo";
+    }
+
+    async function loadConfig() {
+      const response = await fetch("/api/config");
+      const data = await response.json();
+
+      containerOutputDir.textContent = data.output_dir_container || "/app/output";
+      hostOutputDir.textContent = data.output_dir_host_hint || "./docker-data/output";
+
+      if (data.running_batch) {
+        setRunning(true);
+      }
+    }
+
+    async function loadFiles() {
+      const response = await fetch("/api/output-files");
+      const data = await response.json();
+
+      filesEl.innerHTML = "";
+
+      if (!data.files || !data.files.length) {
+        const li = document.createElement("li");
+        li.textContent = "No existen archivos todavía.";
+        filesEl.appendChild(li);
+        return;
+      }
+
+      data.files.forEach((file) => {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <div>
+            <a class="file-link" href="${file.url}" target="_blank" rel="noopener noreferrer">${file.name}</a>
+          </div>
+          <div style="font-size:12px;color:#666;">
+            ${file.ext} · ${file.size} bytes · ${file.updated_at}
+          </div>
+        `;
+        filesEl.appendChild(li);
+      });
+    }
+
+    function openStream() {
+      if (eventSource) {
+        eventSource.close();
+      }
+
+      eventSource = new EventSource("/api/stream");
+
+      eventSource.onmessage = async (event) => {
+        try {
+          const data = JSON.parse(event.data);
+
+          if (data.type === "connected") {
+            return;
+          }
+
+          if (data.type === "status") {
+            logMessage(data.message);
+            return;
+          }
+
+          if (data.type === "log") {
+            logMessage(data.message);
+            if (data.message.includes("OK") || data.message.includes("Exitosos")) {
+              processedCount += 1;
+              processed.textContent = String(processedCount);
+              if (total > 0) {
+                progressBar.style.width = `${Math.min(100, (processedCount / total) * 100)}%`;
+              }
+            }
+            return;
+          }
+
+          if (data.type === "error") {
+            logMessage(data.message, "error");
+            return;
+          }
+
+          if (data.type === "done") {
+            if (data.killedByUser) {
+              logMessage("Batch detenido por usuario.", "error");
+              statusEl.textContent = "Detenido";
+            } else {
+              logMessage(`Batch finalizado. Código: ${data.code}`, "success");
+              statusEl.textContent = "Finalizado";
+            }
+            progressBar.style.width = "100%";
+            setRunning(false);
+            await loadFiles();
+          }
+        } catch (_) {}
+      };
+    }
+
+    btnQuery.addEventListener("click", async () => {
+      btnQuery.disabled = true;
+      logMessage("Consultando Oracle...");
+
+      try {
+        const response = await fetch("/api/query-records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start_date: startDate.value,
+            end_date: endDate.value,
+            modo: modo.value,
+            limit: Number(limit.value || 100),
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "No se pudo consultar Oracle.");
+        }
+
+        total = data.records.length;
+        processedCount = 0;
+        totalRecords.textContent = String(total);
+        processed.textContent = "0";
+        progressBar.style.width = "0%";
+        btnStart.disabled = total === 0;
+        statusEl.textContent = "Listo";
+
+        logMessage(`Encontrados ${total} registros.`, total > 0 ? "success" : "");
+      } catch (error) {
+        btnStart.disabled = true;
+        logMessage(error.message, "error");
+      } finally {
+        btnQuery.disabled = false;
+      }
+    });
+
+    btnStart.addEventListener("click", async () => {
+      if (running) return;
+
+      processedCount = 0;
+      processed.textContent = "0";
+      progressBar.style.width = "0%";
+      setRunning(true);
+      logMessage("Iniciando batch...");
+      openStream();
+
+      try {
+        const response = await fetch("/api/process-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start_date: startDate.value,
+            end_date: endDate.value,
+            modo: modo.value,
+            limit: Number(limit.value || 100),
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "No se pudo iniciar el batch.");
+        }
+      } catch (error) {
+        logMessage(error.message, "error");
+        setRunning(false);
+      }
+    });
+
+    btnStop.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/stop-batch", { method: "POST" });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "No se pudo detener el batch.");
+        }
+        logMessage("Solicitud de detención enviada.");
+      } catch (error) {
+        logMessage(error.message, "error");
+      }
+    });
+
+    (async () => {
+      await loadConfig();
+      await loadFiles();
+      openStream();
+    })();
+  </script>
+</body>
+</html>
