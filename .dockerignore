@@ -7,3 +7,4 @@ docker-data
 network_log.json
 *.log
 .env
+docker/oracle

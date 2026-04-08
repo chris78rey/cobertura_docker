@@ -104,7 +104,7 @@ app.post("/api/query-records", (req, res) => {
     start_date,
     end_date,
     modo = "DIG_COBERTURA",
-    limit = 100,
+    limit = 20,
   } = req.body || {};
 
   const proc = spawnNodeScript("scripts/query_records.js", [
@@ -167,7 +167,7 @@ app.post("/api/process-batch", (req, res) => {
     start_date,
     end_date,
     modo = "DIG_COBERTURA",
-    limit = 100,
+    limit = 20,
   } = req.body || {};
 
   const proc = spawnNodeScript("scripts/batch_oracle.js", [
@@ -260,6 +260,111 @@ app.post("/api/stop-batch", (_req, res) => {
     success: true,
     message: "Se solicitó detener el batch.",
   });
+});
+
+app.post("/api/fetch-json", (req, res) => {
+  if (runningBatch) {
+    return res.status(409).json({
+      success: false,
+      error: "Ya existe un batch en ejecución.",
+    });
+  }
+
+  const {
+    start_date,
+    end_date,
+    modo = "DIG_COBERTURA",
+    limit = 20,
+  } = req.body || {};
+
+  const proc = spawnNodeScript("scripts/batch_fetch_json.js", [
+    `--start-date=${start_date}`,
+    `--end-date=${end_date}`,
+    `--modo=${modo}`,
+    `--limit=${limit}`,
+    `--output-dir=${OUTPUT_DIR}`,
+  ]);
+
+  runningBatch = {
+    proc,
+    killedByUser: false,
+  };
+
+  broadcast({ type: "status", message: "Fetch JSON iniciado." });
+
+  proc.stdout.on("data", (chunk) => {
+    const lines = chunk
+      .toString()
+      .split("\n")
+      .filter(Boolean);
+    lines.forEach((line) => broadcast({ type: "log", message: line }));
+  });
+
+  proc.stderr.on("data", (chunk) => {
+    const lines = chunk.toString().split("\n").filter(Boolean);
+    lines.forEach((line) => broadcast({ type: "error", message: line }));
+  });
+
+  proc.on("close", (code, signal) => {
+    runningBatch = null;
+    broadcast({ type: "done", code, signal, killedByUser: runningBatch?.killedByUser || false });
+  });
+
+  proc.on("error", (error) => {
+    runningBatch = null;
+    broadcast({ type: "error", message: error.message });
+  });
+
+  return res.json({ success: true, output_dir: OUTPUT_DIR });
+});
+
+app.post("/api/render-pdf", (req, res) => {
+  if (runningBatch) {
+    return res.status(409).json({
+      success: false,
+      error: "Ya existe un batch en ejecución.",
+    });
+  }
+
+  const { limit = 20 } = req.body || {};
+
+  const proc = spawnNodeScript("scripts/batch_render_pdf.js", [
+    `--input-dir=${OUTPUT_DIR}`,
+    `--output-dir=${OUTPUT_DIR}`,
+    `--limit=${limit}`,
+  ]);
+
+  runningBatch = {
+    proc,
+    killedByUser: false,
+  };
+
+  broadcast({ type: "status", message: "Render PDF iniciado." });
+
+  proc.stdout.on("data", (chunk) => {
+    const lines = chunk
+      .toString()
+      .split("\n")
+      .filter(Boolean);
+    lines.forEach((line) => broadcast({ type: "log", message: line }));
+  });
+
+  proc.stderr.on("data", (chunk) => {
+    const lines = chunk.toString().split("\n").filter(Boolean);
+    lines.forEach((line) => broadcast({ type: "error", message: line }));
+  });
+
+  proc.on("close", (code, signal) => {
+    runningBatch = null;
+    broadcast({ type: "done", code, signal, files: listOutputFiles() });
+  });
+
+  proc.on("error", (error) => {
+    runningBatch = null;
+    broadcast({ type: "error", message: error.message });
+  });
+
+  return res.json({ success: true, output_dir: OUTPUT_DIR });
 });
 
 app.get("/api/stream", (req, res) => {
